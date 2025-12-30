@@ -1,7 +1,7 @@
 {
     "segment_time": 300,
     "retention_days": 7,
-    "max_storage_gb": 50,
+    "max_storage_gb": 100,
     "auto_cleanup": true,
     "default_encoding": "copy",
     "default_quality": "HIGH",
