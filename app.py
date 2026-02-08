@@ -75,6 +75,7 @@ def start_recording():
     encoding_preset = request.form.get('encoding_preset', 'copy')
     quality = request.form.get('quality', 'HIGH')
     audio_enabled = request.form.get('audio_enabled', 'off') == 'on'
+    verify_stream = request.form.get('verify_stream', 'off') == 'on'
     
     # Parse custom encoding parameters if provided
     custom_params = None
@@ -88,7 +89,8 @@ def start_recording():
         encoding_preset=encoding_preset,
         quality=quality,
         audio_enabled=audio_enabled,
-        custom_params=custom_params
+        custom_params=custom_params,
+        verify_stream=verify_stream
     ):
         # Clear manual stop flag when manually starting
         if camera_scheduler:
@@ -285,6 +287,11 @@ def camera_stats(camera_id):
     # Calculate stats
     total_size = sum(file['size'] for file in camera_recordings)
     total_duration = len(camera_recordings) * Config.load_settings().get('segment_time', Config.DEFAULT_SEGMENT_TIME)
+    recording_stats = recorder.get_recording_stats(camera_id)
+    if recording_stats:
+        recording_stats['total_bytes_formatted'] = storage_manager.format_size(
+            recording_stats.get('total_bytes_written', 0)
+        )
     
     return jsonify({
         'camera_id': camera_id,
@@ -295,7 +302,8 @@ def camera_stats(camera_id):
         'estimated_duration': total_duration,
         'estimated_duration_formatted': f"{total_duration // 3600}h {(total_duration % 3600) // 60}m {total_duration % 60}s",
         'is_recording': camera_id in recorder.get_recording_status(),
-        'camera_rtsp_url': recorder.cameras[camera_id].get('rtsp_url', 'N/A')
+        'camera_rtsp_url': recorder.cameras[camera_id].get('rtsp_url', 'N/A'),
+        'recording_stats': recording_stats
     })
 
 @app.route('/logs')
@@ -370,8 +378,17 @@ def api_start_recording(camera_id):
     quality = data.get('quality', 'HIGH')
     audio_enabled = data.get('audio_enabled', False)
     custom_params = data.get('custom_params', None)
+    verify_stream = data.get('verify_stream', False)
     
-    if recorder.start_recording(camera_id, segment_time, encoding_preset, quality, audio_enabled, custom_params):
+    if recorder.start_recording(
+        camera_id,
+        segment_time,
+        encoding_preset,
+        quality,
+        audio_enabled,
+        custom_params,
+        verify_stream
+    ):
         # Clear manual stop flag when manually starting
         if camera_scheduler:
             camera_scheduler.clear_manual_stop(camera_id)

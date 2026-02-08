@@ -484,6 +484,47 @@ class Recorder:
         except Exception as e:
             logger.error(f"Error stopping FFmpeg for camera {camera_id}: {e}")
 
+    def _cleanup_stale_recording(self, camera_id: str, reason: str):
+        """Cleanup stale recording state for a camera."""
+        with self.process_lock:
+            process = self.recording_processes.pop(camera_id, None)
+            thread = self.recording_threads.pop(camera_id, None)
+            self.stop_flags.pop(camera_id, None)
+
+        if process is not None and process.poll() is None:
+            self._graceful_stop_ffmpeg(process, camera_id)
+
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=5)
+
+        logger.warning(f"Cleaned up stale recording for camera {camera_id}: {reason}")
+
+    def get_recording_state(self, camera_id: str) -> str:
+        """Return recording state for a camera: active, recovering, or stopped."""
+        with self.process_lock:
+            process = self.recording_processes.get(camera_id)
+            thread = self.recording_threads.get(camera_id)
+
+        if thread is None or not thread.is_alive():
+            if process is not None:
+                self._cleanup_stale_recording(camera_id, "recording thread not alive")
+            return "stopped"
+
+        if process is not None and process.poll() is None:
+            return "active"
+
+        return "recovering"
+
+    def is_recording_stale(self, camera_id: str, max_idle_seconds: int) -> bool:
+        """Check if a recording hasn't produced segments recently."""
+        stats = self.recording_stats.get(camera_id)
+        if not stats:
+            return True
+
+        reference_time = stats.last_segment_time or stats.started_at
+        idle_seconds = (datetime.datetime.now() - reference_time).total_seconds()
+        return idle_seconds > max_idle_seconds
+
     def start_recording(self, camera_id: str, segment_time: Optional[int] = None,
                        encoding_preset=None, quality=None,
                        audio_enabled: bool = False,
@@ -659,7 +700,13 @@ class Recorder:
     def get_recording_status(self) -> List[str]:
         """Get list of cameras currently recording"""
         with self.process_lock:
-            return list(self.recording_processes.keys())
+            camera_ids = list(self.recording_processes.keys())
+
+        return [
+            camera_id
+            for camera_id in camera_ids
+            if self.get_recording_state(camera_id) != "stopped"
+        ]
 
     def get_recording_stats(self, camera_id: Optional[str] = None) -> Dict[str, Any]:
         """Get recording statistics"""
@@ -676,6 +723,7 @@ class Recorder:
                     'errors_count': stats.errors_count,
                     'last_error': stats.last_error,
                     'restarts_count': stats.restarts_count,
+                    'last_segment_time': stats.last_segment_time.isoformat() if stats.last_segment_time else None,
                     'uptime_seconds': (datetime.datetime.now() - stats.started_at).total_seconds()
                 }
             return {}
