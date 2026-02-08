@@ -165,10 +165,14 @@
                                 {% endif %}
                             </select>
                             
-                            <div class="flex items-center space-x-4 text-sm">
+                            <div class="flex flex-col gap-2 text-sm">
                                 <label class="flex items-center">
                                     <input type="checkbox" name="audio_enabled" class="rounded border-gray-300 text-green-600 focus:ring-green-500 mr-1">
                                     <span>Record Audio</span>
+                                </label>
+                                <label class="flex items-center text-gray-600">
+                                    <input type="checkbox" name="verify_stream" class="rounded border-gray-300 text-green-600 focus:ring-green-500 mr-1">
+                                    <span>Verify stream before recording</span>
                                 </label>
                             </div>
                             
@@ -367,11 +371,20 @@
                 .then(data => {
                     document.getElementById('modalCameraName').textContent = data.camera_name;
                     
+                    const recordingStats = data.recording_stats || null;
+                    const isRecording = data.is_recording;
+                    const lastError = recordingStats && recordingStats.last_error;
+                    const lastSegmentTime = recordingStats && recordingStats.last_segment_time
+                        ? new Date(recordingStats.last_segment_time).toLocaleString()
+                        : '—';
+                    const uptimeSeconds = recordingStats ? Math.round(recordingStats.uptime_seconds || 0) : 0;
+                    const uptimeLabel = recordingStats ? `${Math.floor(uptimeSeconds / 3600)}h ${Math.floor((uptimeSeconds % 3600) / 60)}m` : '—';
+
                     content.innerHTML = `
                         <div class="grid grid-cols-2 gap-4">
                             <div class="bg-gray-100 p-3 rounded">
                                 <div class="text-gray-600 text-sm">Recording Status</div>
-                                <div class="font-semibold">${data.is_recording ? 
+                                <div class="font-semibold">${isRecording ? 
                                     '<span class="text-green-600"><i class="fas fa-circle-play mr-1"></i>Active</span>' : 
                                     '<span class="text-gray-600"><i class="fas fa-circle-stop mr-1"></i>Inactive</span>'}
                                 </div>
@@ -388,9 +401,33 @@
                                 <div class="text-gray-600 text-sm">Estimated Duration</div>
                                 <div class="font-semibold">${data.estimated_duration_formatted}</div>
                             </div>
+                            <div class="bg-gray-100 p-3 rounded">
+                                <div class="text-gray-600 text-sm">Encoder / Quality</div>
+                                <div class="font-semibold">${recordingStats ? `${recordingStats.encoding_preset} · ${recordingStats.quality}` : '—'}</div>
+                            </div>
+                            <div class="bg-gray-100 p-3 rounded">
+                                <div class="text-gray-600 text-sm">Segments Created</div>
+                                <div class="font-semibold">${recordingStats ? recordingStats.segments_created : '—'}</div>
+                            </div>
+                            <div class="bg-gray-100 p-3 rounded">
+                                <div class="text-gray-600 text-sm">Recorded Data</div>
+                                <div class="font-semibold">${recordingStats ? recordingStats.total_bytes_formatted : '—'}</div>
+                            </div>
+                            <div class="bg-gray-100 p-3 rounded">
+                                <div class="text-gray-600 text-sm">Uptime</div>
+                                <div class="font-semibold">${uptimeLabel}</div>
+                            </div>
+                            <div class="col-span-2 bg-gray-100 p-3 rounded">
+                                <div class="text-gray-600 text-sm">Last Segment</div>
+                                <div class="font-semibold">${lastSegmentTime}</div>
+                            </div>
                             <div class="col-span-2 bg-gray-100 p-3 rounded">
                                 <div class="text-gray-600 text-sm">RTSP URL</div>
                                 <div class="font-mono text-sm break-all">${data.camera_rtsp_url || 'N/A'}</div>
+                            </div>
+                            <div class="col-span-2 ${lastError ? 'bg-red-100 text-red-700' : 'bg-gray-100'} p-3 rounded">
+                                <div class="text-gray-600 text-sm">Last Error</div>
+                                <div class="font-semibold">${lastError || 'No errors recorded'}</div>
                             </div>
                         </div>`;
                 })

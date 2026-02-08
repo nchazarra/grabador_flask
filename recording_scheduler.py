@@ -148,9 +148,22 @@ class RecordingScheduler:
                     )
                     
                     is_recording = camera_id in self.recorder.get_recording_status()
+                    recording_state = self.recorder.get_recording_state(camera_id)
                     
                     # Should record during night time
                     should_record = is_night
+
+                    if should_record and recording_state == "recovering":
+                        segment_time = self.recorder.settings.get("segment_time", 60)
+                        max_idle_seconds = max(segment_time * 3, 180)
+                        if self.recorder.is_recording_stale(camera_id, max_idle_seconds):
+                            logger.warning(
+                                "Scheduler: Recording appears stalled for %s. Restarting.",
+                                camera_id
+                            )
+                            self.recorder.stop_recording(camera_id)
+                            self.recorder.start_recording(camera_id)
+                        continue
 
                     if should_record and not is_recording:
                         sunrise_str = sunrise.strftime('%H:%M') if sunrise else "N/A"
